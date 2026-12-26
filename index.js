@@ -130,4 +130,8 @@ function init() {
   setInterval(refresh, 60000);
 }
 
-jQuery(() => init());
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init, { once: true });
+} else {
+  init();
+}
