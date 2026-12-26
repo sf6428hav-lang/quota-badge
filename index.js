@@ -3,24 +3,55 @@ import { eventSource, event_types } from '../../../events.js';
 
 const API_BASE='https://dian.xxst.de/pg';
 let API_KEY=sessionStorage.getItem('pg_badge_key')||'';
-let model=sessionStorage.getItem('pg_badge_model')||'';
 let serial=0;
 function configure(){
+ if(document.getElementById('pg-key-panel'))return;
  const box=document.createElement('dialog');
- box.style.cssText='background:#222;color:white;padding:20px;border-radius:12px;max-width:90vw';
- box.innerHTML='<form method="dialog"><b>PG 额度 · dian.xxst.de</b><p>只填这个网关签发的 Key</p><input type="password" placeholder="个人 Key" autocomplete="off" required><p>日限额模型（总额度留空）</p><input type="text" placeholder="gemini-4-neon"><p><button value="ok">保存</button>　<button formnovalidate value="clear">清除</button>　<button formnovalidate value="cancel">取消</button></p></form>';
+ box.id='pg-key-panel';
+ box.setAttribute('aria-label','额度设置');
+ const root=document.createElement('div');
+ box.append(root);
+ const ui=root.attachShadow({mode:'open'});
+ ui.innerHTML=`<style>
+ *{box-sizing:border-box}
+ form{padding:24px;color:#f3f3fc;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif;background:radial-gradient(ellipse at 0 0,#343155,transparent 65%),#191a25}
+ header,footer{display:flex;align-items:center;gap:10px}
+ b{font-size:18px;letter-spacing:.5px}
+ svg{display:block;width:21px;height:21px}
+ i{padding:9px;border-radius:13px;color:#c6baff;background:#a394ff22}
+ button,input{font:inherit;color:inherit;border:none;border-radius:11px}
+ button{cursor:pointer;padding:10px 17px;background:#ffffff0d;transition:background .15s}
+ button:hover{background:#ffffff20}
+ .x{margin-left:auto;background:transparent;color:#c3bfd3;font-size:23px;padding:0 8px}
+ label{display:block;margin:23px 0 8px;font-weight:600}
+ input{width:100%;padding:12px;background:#10111b;border:1px solid #444456;font-size:16px}
+ input:focus{outline:2px solid #a294ff;outline-offset:1px}
+ small{display:block;color:#b3b2c7;margin:10px 0 24px;font-size:12px}
+ .clear{margin-right:auto;color:#ffaebc;padding:9px 3px;background:transparent}
+ .save{background:#b9adff;color:#1c1834;font-weight:700;flex:1}
+ .save:hover{background:#cdc5ff}
+ </style><form method="dialog">
+ <header><i><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 1 3 14h8l-1 9 11-14h-8z"/></svg></i><b>额度设置</b><button class="x" value="cancel" formnovalidate aria-label="关闭">×</button></header>
+ <label for="key">个人 Key</label>
+ <input id="key" type="password" autocomplete="off" placeholder="粘贴你的 4n Key" required autofocus>
+ <small>仅在当前标签页保存 · dian.xxst.de</small>
+ <footer><button value="clear" class="clear" formnovalidate>清除</button><button value="cancel" formnovalidate>取消</button><button value="ok" class="save">保存</button></footer>
+ </form>`;
+ const k=ui.querySelector('input');
+ ui.querySelector('form').onsubmit=e=>{e.preventDefault();box.close(e.submitter?.value||'ok');};
+ k.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(k.value.trim())box.close('ok');}};
+ ui.querySelector('.clear').hidden=!API_KEY;
  document.body.append(box);
- const [k,m]=box.querySelectorAll('input');m.value=model;
  box.onclose=()=>{
   box.remove();
-  if(box.returnValue==='clear'){API_KEY=model='';}
-  else if(box.returnValue==='ok'&&k.value.trim()){API_KEY=k.value.trim();model=m.value.trim();}
+  if(box.returnValue==='clear')API_KEY='';
+  else if(box.returnValue==='ok'&&k.value.trim())API_KEY=k.value.trim();
   else return;
   sessionStorage.setItem('pg_badge_key',API_KEY);
-  sessionStorage.setItem('pg_badge_model',model);
   refresh();
  };
  box.showModal();
+ k.focus();
 }
 const POS_KEY = 'quota_badge_pos_v1';
 
@@ -34,19 +65,19 @@ async function refresh(){
  const id=++serial;
  label.classList.remove('qb-warn');
  label.title='点击刷新，齿轮配置';
- if(!API_KEY){label.textContent='⚡ 点击配置';return;}
+ if(!API_KEY){label.textContent='⚡ 设置额度';return;}
  label.textContent='⚡ 查询中';
  try{
   const url=new URL(API_BASE+'/usage');
-  if(model)url.searchParams.set('model',model);
+
   const res=await fetch(url,{redirect:'error',credentials:'omit',cache:'no-store',headers:{Authorization:'Bearer '+API_KEY},signal:AbortSignal.timeout(12000)});
   if(!res.ok)throw Error(res.status===401?'请检查 Key':'HTTP '+res.status);
   const d=await res.json();
   if(id!==serial)return;
   const {used,limit,remaining}=d;
-  if(![used,limit,remaining].every(Number.isFinite))throw Error(model?'请核对模型':'请填写日限模型');
+  if(![used,limit,remaining].every(Number.isFinite))throw Error('请检查额度配置');
   label.textContent='⚡ '+(d.type==='daily'?'今日':'')+'剩余 '+remaining+' / '+limit;
-  label.title=[d.model,'已用 '+used+' 次',d.reset].filter(Boolean).join(' · ');
+  label.title=['已用 '+used+' 次',d.reset].filter(Boolean).join(' · ');
   label.classList.toggle('qb-warn',remaining<=limit*0.1);
  }catch(e){if(id===serial)label.textContent='⚡ '+(e instanceof TypeError?'查询失败':e.message);}
 }
