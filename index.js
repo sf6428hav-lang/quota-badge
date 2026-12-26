@@ -1,28 +1,24 @@
 // 额度悬浮窗：读取 /usage 并在右下角显示剩余次数
 import { eventSource, event_types } from '../../../events.js';
 
-let API_BASE = sessionStorage.getItem('qb_url') || '';
-let API_KEY = sessionStorage.getItem('qb_key') || '';
+const API_BASE='https://dian.xxst.de/pg';
+let API_KEY=sessionStorage.getItem('pg_badge_key')||'';
+let model=sessionStorage.getItem('pg_badge_model')||'';
+let serial=0;
 function configure(){
- const address=prompt('额度服务地址（不含 /usage）',API_BASE);
- if(address===null)return;
- if(!address.trim()){
-  API_BASE=API_KEY='';
-  sessionStorage.removeItem('qb_url');sessionStorage.removeItem('qb_key');
-  return refresh();
- }
- let url;
- try{url=new URL(address.trim())}catch{return alert('地址无效')}
- if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.search||url.hash)return alert('请填写有效服务地址');
- if(url.protocol==='http:'&&!confirm('HTTP 会明文传输密钥，建议改用 HTTPS。仍要继续吗？'))return;
  const box=document.createElement('dialog');
- box.innerHTML='<form method="dialog"><label>额度查询密钥 <input type="password" autocomplete="off" required></label><button value="ok">确定</button><button formnovalidate value="cancel">取消</button></form>';
+ box.style.cssText='background:#222;color:white;padding:20px;border-radius:12px;max-width:90vw';
+ box.innerHTML='<form method="dialog"><b>PG 额度 · dian.xxst.de</b><p>只填这个网关签发的 Key</p><input type="password" placeholder="个人 Key" autocomplete="off" required><p>日限额模型（总额度留空）</p><input type="text" placeholder="gemini-4-neon"><p><button value="ok">保存</button>　<button formnovalidate value="clear">清除</button>　<button formnovalidate value="cancel">取消</button></p></form>';
  document.body.append(box);
+ const [k,m]=box.querySelectorAll('input');m.value=model;
  box.onclose=()=>{
- const key=box.querySelector('input').value.trim();box.remove();
- if(box.returnValue!=='ok'||!key)return;
- API_BASE=url.href.replace(/\/+$/,'').replace(/\/usage$/,'');API_KEY=key;
- sessionStorage.setItem('qb_url',API_BASE);sessionStorage.setItem('qb_key',key);refresh();
+  box.remove();
+  if(box.returnValue==='clear'){API_KEY=model='';}
+  else if(box.returnValue==='ok'&&k.value.trim()){API_KEY=k.value.trim();model=m.value.trim();}
+  else return;
+  sessionStorage.setItem('pg_badge_key',API_KEY);
+  sessionStorage.setItem('pg_badge_model',model);
+  refresh();
  };
  box.showModal();
 }
@@ -33,27 +29,26 @@ let label = null;
 let dragging = false;
 let moved = false;
 
-function fmt(used, limit) {
-  return `⚡ ${used} / ${limit}`;
-}
-
-async function refresh() {
-  if (!label) return;
-  if (!API_KEY || !API_BASE){label.textContent='⚡ 点击配置';return;}
-  try {
-    const r = await fetch(`${API_BASE}/usage`, { redirect:'error', cache:'no-store', headers: { Authorization: `Bearer ${API_KEY}` } });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
-    const used = Number(d.used || 0);
-    const limit = Number(d.limit || 0);
-    const left = Number(d.remaining != null ? d.remaining : limit - used);
-    label.textContent = fmt(used, limit);
-    label.title = `剩余 ${left} 次`;
-    label.classList.toggle('qb-warn', left <= Math.max(3, Math.floor(limit * 0.1)));
-  } catch (e) {
-    label.textContent = '⚡ -- / --';
-    label.title = '额度查询失败: ' + e.message;
-  }
+async function refresh(){
+ if(!label)return;
+ const id=++serial;
+ label.classList.remove('qb-warn');
+ label.title='点击刷新，齿轮配置';
+ if(!API_KEY){label.textContent='⚡ 点击配置';return;}
+ label.textContent='⚡ 查询中';
+ try{
+  const url=new URL(API_BASE+'/usage');
+  if(model)url.searchParams.set('model',model);
+  const res=await fetch(url,{redirect:'error',credentials:'omit',cache:'no-store',headers:{Authorization:'Bearer '+API_KEY},signal:AbortSignal.timeout(12000)});
+  if(!res.ok)throw Error(res.status===401?'请检查 Key':'HTTP '+res.status);
+  const d=await res.json();
+  if(id!==serial)return;
+  const {used,limit,remaining}=d;
+  if(![used,limit,remaining].every(Number.isFinite))throw Error(model?'请核对模型':'请填写日限模型');
+  label.textContent='⚡ '+(d.type==='daily'?'今日':'')+'剩余 '+remaining+' / '+limit;
+  label.title=[d.model,'已用 '+used+' 次',d.reset].filter(Boolean).join(' · ');
+  label.classList.toggle('qb-warn',remaining<=limit*0.1);
+ }catch(e){if(id===serial)label.textContent='⚡ '+(e instanceof TypeError?'查询失败':e.message);}
 }
 
 function restorePos() {
