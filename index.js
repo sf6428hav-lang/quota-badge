@@ -1,8 +1,6 @@
-// 额度悬浮窗：读取 /usage 并在右下角显示剩余次数
-import { eventSource, event_types } from '../../../events.js';
-
 const API_BASE='https://dian.xxst.de/pg';
-let API_KEY=sessionStorage.getItem('pg_badge_key')||'';
+let API_KEY='';
+try { API_KEY=sessionStorage.getItem('pg_badge_key')||''; } catch {}
 let serial=0;
 function configure(){
  if(document.getElementById('pg-key-panel'))return;
@@ -47,7 +45,7 @@ function configure(){
   if(box.returnValue==='clear')API_KEY='';
   else if(box.returnValue==='ok'&&k.value.trim())API_KEY=k.value.trim();
   else return;
-  sessionStorage.setItem('pg_badge_key',API_KEY);
+  try { sessionStorage.setItem('pg_badge_key',API_KEY); } catch {}
   refresh();
  };
  box.showModal();
@@ -82,6 +80,15 @@ async function refresh(){
  }catch(e){if(id===serial)label.textContent='⚡ '+(e instanceof TypeError?'查询失败':e.message);}
 }
 
+function keepVisible() {
+  const rect = el.getBoundingClientRect();
+  if (rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) {
+    el.style.left = '12px';
+    el.style.top = 'auto';
+    el.style.bottom = 'min(110px, 20vh)';
+  }
+}
+
 function restorePos() {
   try {
     const p = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
@@ -102,12 +109,16 @@ function init() {
   label.textContent = '⚡ -- / --';
   el.appendChild(label);
   document.body.appendChild(el);
-  restorePos();
   const edit=document.createElement('button');
   edit.textContent='⚙';edit.title='配置额度服务';
   edit.style.cssText='border:0;background:transparent;color:inherit;cursor:pointer;padding:0 4px';
   edit.onpointerdown=e=>e.stopPropagation();edit.onclick=configure;el.append(edit);
 
+  restorePos();
+  refresh();
+  keepVisible();
+  window.addEventListener('resize', keepVisible);
+  if (window.ResizeObserver) new ResizeObserver(keepVisible).observe(el);
   let startX = 0, startY = 0, origLeft = 0, origTop = 0;
 
   el.addEventListener('pointerdown', (ev) => {
@@ -131,8 +142,8 @@ function init() {
     const dx = ev.clientX - startX;
     const dy = ev.clientY - startY;
     if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
-    el.style.left = Math.max(0, Math.min(window.innerWidth - 60, origLeft + dx)) + 'px';
-    el.style.top = Math.max(0, Math.min(window.innerHeight - 30, origTop + dy)) + 'px';
+    el.style.left = Math.max(0, Math.min(window.innerWidth - el.offsetWidth, origLeft + dx)) + 'px';
+    el.style.top = Math.max(0, Math.min(window.innerHeight - el.offsetHeight, origTop + dy)) + 'px';
   });
   const endDrag = () => {
     if (!dragging) return;
@@ -150,14 +161,10 @@ function init() {
   el.addEventListener('pointerup', endDrag);
   el.addEventListener('pointercancel', endDrag);
 
-  refresh();
-
-  try {
+  import('../../../events.js').then(({ eventSource, event_types }) => {
     eventSource.on(event_types.GENERATION_ENDED, refresh);
     if (event_types.MESSAGE_RECEIVED !== undefined) eventSource.on(event_types.MESSAGE_RECEIVED, refresh);
-  } catch (e) {
-    console.warn('[quota-badge] event hook failed', e);
-  }
+  }).catch(e => console.warn('[quota-badge] event hook failed', e));
   setInterval(refresh, 60000);
 }
 
