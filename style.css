@@ -1,0 +1,27 @@
+#quota-badge {
+  position: fixed;
+  left: 14px;
+  bottom: 110px;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  font-size: 12px;
+  line-height: 1.2;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  opacity: 0.85;
+  transition: opacity 0.2s, background 0.2s;
+}
+#quota-badge:hover { opacity: 1; background: rgba(0, 0, 0, 0.55); }
+#quota-badge.dragging { opacity: 1; }
+#quota-badge .qb-warn { color: #ff8a8a; }

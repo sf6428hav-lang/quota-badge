@@ -1,0 +1,12 @@
+{
+  "display_name": "额度悬浮窗",
+  "loading_order": 100,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "小猫",
+  "version": "1.0.0",
+  "homePage": "",
+  "auto_update": false
+}
