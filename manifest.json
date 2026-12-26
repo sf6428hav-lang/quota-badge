@@ -3,10 +3,10 @@
   "loading_order": 100,
   "requires": [],
   "optional": [],
-  "js": "quota-130.js",
+  "js": "quota-131.js",
   "css": "quota-130.css",
   "author": "小猫",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "homePage": "",
   "auto_update": false
 }
